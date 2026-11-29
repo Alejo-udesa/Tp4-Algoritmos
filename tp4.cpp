@@ -9,6 +9,7 @@
 #include <unordered_set>
 
 #include "graphClass.h"
+#include <algorithm>
 
 using namespace std;
 
@@ -96,10 +97,24 @@ int indiceDe(const GrafoCiudades &g, const string &ciudad)
     return -1;
 }
 
+// Devuelve la posición (en el vector) de la componente con más ciudades.
+// Si hay empate se queda con la primera. El vector no puede estar vacío.
+static size_t indiceMasGrande(const vector<vector<string>> &componentes){
+    size_t mejor = 0;
+    for (size_t i = 1; i < componentes.size(); i++){
+        if (componentes[i].size() > componentes[mejor].size()){
+            mejor = i;
+        }
+    }
+    return mejor;
+}
+
 // ================================================================
 //                  EJERCICIO 1: COMPONENTES CONEXAS
 // ================================================================
 
+vector<string> bfs(const GrafoCiudades &graph, const std::string &start, std::unordered_set<std::string> &black_list);
+vector<int> dijkstra(const GrafoCiudades &g, string start);
 vector<vector<string>> componentesConexas(const GrafoCiudades &g)
 {
     vector<vector<string>> componentes;
@@ -153,6 +168,20 @@ vector<string> bfs(const GrafoCiudades &graph, const std::string &start, std::un
 // ================================================================
 
 const int INFINITO = 1000000000;
+
+static void imprimirDistancia(const GrafoCiudades &g,
+                              const vector<vector<int>> &dist,
+                              const string &a, const string &b)
+{
+    int i = indiceDe(g, a);
+    int j = indiceDe(g, b);
+    if (i == -1 || j == -1)
+        cout << a << " - " << b << ": alguna de las ciudades no está en el grafo\n";
+    else if (dist[i][j] == INFINITO)
+        cout << a << " - " << b << ": no hay camino\n";
+    else
+        cout << a << " - " << b << ": " << dist[i][j] << " km\n";
+}
 
 // dist[i][j]: distancia mínima en km entre la ciudad i y la ciudad j, con
 // las ciudades numeradas en el orden de g.get_vertices() (INFINITO si no hay
@@ -252,8 +281,21 @@ public:
 
 Diametro diametro(const GrafoCiudades &g, const vector<vector<int>> &dist)
 {
-    // TODO: implementar
-    return {0, "", ""};
+    vector<string> ciudades = g.get_vertices();
+    Diametro mejor = {0, "", ""};
+
+    for (size_t i = 0; i < ciudades.size(); i++){
+        for (size_t j = i + 1; j < ciudades.size(); j++){
+            if (dist[i][j] == INFINITO){
+                continue;
+            }
+
+            if (dist[i][j] > mejor.distancia){
+                mejor = {dist[i][j], ciudades[i], ciudades[j]};
+            }
+        }
+    }
+    return mejor;
 }
 
 // ================================================================
@@ -265,24 +307,187 @@ using Visitas = unordered_map<string, int>;
 
 Visitas randomWalks(const GrafoCiudades &g, int cantidad, int largo)
 {
-    // TODO: implementar
-    return {};
+    mt19937 gen(42);
+    vector<string> ciudades = g.get_vertices();
+
+    Visitas visitas;
+    for (const string &c : ciudades){
+        visitas[c] = 0;
+    }
+    if (ciudades.empty()){
+        return visitas;
+    }
+
+    
+    unordered_map<string, vector<string>> vecinos;
+    for (const string &c : ciudades){
+        vecinos[c] = g.get_neighbors(c);
+    }
+
+    uniform_int_distribution<int> elegirCiudad(0, (int)ciudades.size() - 1);
+
+    for (int w = 0; w < cantidad; w++){
+        string actual = ciudades[elegirCiudad(gen)];
+        visitas[actual]++;
+
+        for (int paso = 0; paso < largo; paso++){
+            const vector<string> &opciones = vecinos[actual];
+            if (opciones.empty()){
+                break;
+            }
+            uniform_int_distribution<int> elegirVecino(0, (int)opciones.size() - 1);
+            actual = opciones[elegirVecino(gen)];
+            visitas[actual]++;
+        }
+    }
+    return visitas;
 }
+
 
 Visitas randomWalksPorDistancia(const GrafoCiudades &g, int cantidad, int largo)
 {
-    // TODO: implementar
-    return {};
+    mt19937 gen(42);
+    vector<string> ciudades = g.get_vertices();
+
+    Visitas visitas;
+    for (const string &c : ciudades){
+        visitas[c] = 0;
+    }
+    if (ciudades.empty()){
+        return visitas;
+    }
+
+    unordered_map<string, vector<string>> vecinos;
+    unordered_map<string, vector<double>> pesos;
+    unordered_map<string, double> pesoTotal;
+    for (const string &c : ciudades){
+        vecinos[c] = g.get_neighbors(c);
+        pesos[c] = {};
+        pesoTotal[c] = 0.0;
+        for (const string &v : vecinos[c]){
+            double peso = 1.0 / g.get_edge_data(c, v).value();
+            pesos[c].push_back(peso);
+            pesoTotal[c] += peso;
+        }
+    }
+
+    uniform_int_distribution<int> elegirCiudad(0, (int)ciudades.size() - 1);
+
+    for (int w = 0; w < cantidad; w++){
+        string actual = ciudades[elegirCiudad(gen)];
+        visitas[actual]++;
+
+        for (int paso = 0; paso < largo; paso++){
+            const vector<string> &opciones = vecinos[actual];
+            if (opciones.empty()){
+                break;
+            }
+
+            uniform_real_distribution<double> sorteo(0.0, pesoTotal[actual]);
+            double r = sorteo(gen);
+            double acumulado = 0.0;
+            size_t elegido = opciones.size() - 1;
+            for (size_t k = 0; k < opciones.size(); k++){
+                acumulado += pesos[actual][k];
+                if (r < acumulado){
+                    elegido = k;
+                    break;
+                }
+            }
+
+            actual = opciones[elegido];
+            visitas[actual]++;
+        }
+    }
+    return visitas;
+}
+
+
+static bool mayorValor(const pair<string, int> &a, const pair<string, int> &b){
+    if (a.second != b.second){
+        return a.second > b.second;
+    }
+    return a.first < b.first;
+}
+
+
+static vector<pair<string, int>> ordenarDesc(const unordered_map<string, int> &valores){
+    vector<pair<string, int>> lista;
+    for (const auto &par : valores){
+        lista.push_back(par);
+    }
+    sort(lista.begin(), lista.end(), mayorValor);
+    return lista;
+}
+
+
+static void imprimirTop(const string &titulo, const unordered_map<string, int> &valores, int n){
+    vector<pair<string, int>> lista = ordenarDesc(valores);
+    cout << titulo << ":\n";
+    for (int i = 0; i < n && i < (int)lista.size(); i++){
+        cout << "  " << i + 1 << ". " << lista[i].first << ": " << lista[i].second << "\n";
+    } 
 }
 
 // ================================================================
 //                   EJERCICIO 6: ANÁLISIS LIBRE
 // ================================================================
 
-void analisisLibre(const GrafoCiudades &g)
-{
-    // TODO: implementar
-    return;
+static bool mayorCloseness(const pair<string, double> &a, const pair<string, double> &b){
+    if (a.second != b.second){
+        return a.second > b.second;
+    }
+    return a.first < b.first;
+}
+
+void analisisLibre(const GrafoCiudades &g, const vector<vector<int>> &dist, const Visitas &visitas){
+    vector<string> ciudades = g.get_vertices();
+    vector<vector<string>> componentes = componentesConexas(g);
+    unordered_set<string> principal;
+
+    for (const string &c : componentes[indiceMasGrande(componentes)]){
+        principal.insert(c);
+    }
+
+    vector<pair<string, double>> closeness;
+    for (size_t i = 0; i < ciudades.size(); i++){
+        if (principal.find(ciudades[i]) == principal.end()){
+            continue;
+        }
+
+        long long suma = 0;
+        int alcanzables = 0;
+
+        for (size_t j = 0; j < ciudades.size(); j++){
+            if (i == j || dist[i][j] == INFINITO){
+                continue;
+            }
+            suma += dist[i][j];
+            alcanzables++;
+        }
+
+        if (alcanzables > 0){
+            closeness.push_back({ciudades[i], (double)alcanzables / (double)suma});
+        }
+    }
+
+    sort(closeness.begin(), closeness.end(), mayorCloseness);
+
+    cout << "Closeness centrality, top 10 (componente más grande):\n";
+    for (int i = 0; i < 10 && i < (int)closeness.size(); i++){
+        cout << "  " << i + 1 << ". " << closeness[i].first << ": promedio " << 1.0 / closeness[i].second << " km\n";
+    }
+
+    vector<pair<string, int>> topWalks = ordenarDesc(visitas);
+    int coinciden = 0;
+    for (int i = 0; i < 10 && i < (int)closeness.size(); i++){
+        for (int k = 0; k < 10 && k < (int)topWalks.size(); k++){
+            if (closeness[i].first == topWalks[k].first){
+                coinciden++;
+            }
+        }
+    }
+    cout << "Coinciden con el top 10 de random walks: " << coinciden << " de 10\n";
 }
 
 // ================================================================
@@ -304,11 +509,22 @@ int main(int argc, char *argv[])
     cout << "=== Ejercicio 1 ===\n";
     vector<vector<string>> componentes = componentesConexas(g);
     cout << "Componentes conexas: " << componentes.size() << "\n";
-    // TODO: tamaño de la más grande y ciudades que quedan fuera de ella
+    size_t idxMax = indiceMasGrande(componentes);
+    cout << "Tamaño de la más grande: " << componentes[idxMax].size() << "\n";
+    cout << "Ciudades fuera de la más grande:\n";
+    for (size_t i = 0; i < componentes.size(); i++){
+        if (i == idxMax){
+            continue;
+        }
+        for (const string &c : componentes[i]){
+            cout << "  - " << c << " (" << g.get_vertex_data(c).value_or("?") << ")\n";
+        }
+    }
 
     cout << "\n=== Ejercicio 2 ===\n";
     vector<vector<int>> dist = distanciasTodosConTodos(g);
-    // TODO: distancias Buenos Aires - La Quiaca y Buenos Aires - Ushuaia
+    imprimirDistancia(g, dist, "Buenos Aires", "La Quiaca");
+    imprimirDistancia(g, dist, "Buenos Aires", "Ushuaia");
 
     cout << "\n=== Ejercicio 3 ===\n";
     cout << "Triángulos: " << contarTriangulos(g) << "\n";
@@ -321,10 +537,17 @@ int main(int argc, char *argv[])
     cout << "\n=== Ejercicio 5 ===\n";
     Visitas visitas = randomWalks(g, 10000, 100);
     Visitas visitasPorDistancia = randomWalksPorDistancia(g, 10000, 100);
-    // TODO: las 10 ciudades más visitadas en cada caso, y las 10 de mayor grado
+    Visitas grados;
+    for (const string &c : g.get_vertices()){
+        grados[c] = (int)g.get_neighbors(c).size();
+    }
+
+    imprimirTop("Top 10 random walk uniforme", visitas, 10);
+    imprimirTop("Top 10 random walk por distancia", visitasPorDistancia, 10);
+    imprimirTop("Top 10 por grado", grados, 10);
 
     cout << "\n=== Ejercicio 6 ===\n";
-    analisisLibre(g);
+    analisisLibre(g, dist, visitas);
 
     return 0;
 }
