@@ -231,7 +231,6 @@ vector<int> dijkstra(const GrafoCiudades &g, string start)
         for (string v : g.get_neighbors(u))
         {
             int peso = g.get_edge_data(u, v).value();
-
             if (dist[u] + peso < dist[v])
                 dist[v] = dist[u] + peso;
         }

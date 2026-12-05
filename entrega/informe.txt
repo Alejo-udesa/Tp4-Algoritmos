@@ -1,0 +1,276 @@
+==================================================
+1. Componentes conexas
+==================================================
+
+    Elegimos la búsqueda en anchura (BFS) porque, partiendo de una ciudad, permite
+encontrar todas las ciudades a las que se puede llegar desde ella. Para saber si dos
+ciudades están en la misma componente basta con saber si hay algún camino entre ellas,
+independientemente de los kilómetros.
+
+    En componentesConexas recorremos el vector<string> de ciudades que devuelve
+get_vertices() y usamos un unordered_set<string> compartido para saber cuáles ya quedaron
+en alguna componente. Cuando encontramos una ciudad que no está en ese conjunto, llamamos
+a bfs desde ella y guardamos el vector<string> que devuelve como una nueva componente.
+El resultado es un vector<vector<string>> con una componente por cada vector interno.
+
+    Dentro de bfs usamos una queue<string> para guardar las ciudades pendientes de
+explorar. Al agregar una ciudad a la cola, la marcamos en un unordered_set<string> local
+para evitar procesarla dos veces. A medida que sacamos ciudades de la cola, las guardamos
+en el vector<string> que devuelve la función. Al terminar, bfs agrega las ciudades
+encontradas al conjunto compartido que recibió por referencia. Así, componentesConexas
+puede seguir recorriendo el vector sin iniciar otra búsqueda desde una ciudad que ya
+quedó en una componente. Si una ciudad está aislada, bfs devuelve un vector<string>
+que contiene solo esa ciudad.
+
+==================================================
+2. Distancias mínimas entre todas las ciudades
+==================================================
+
+    Elegimos Dijkstra porque las conexiones tienen pesos no negativos que representan
+distancias en kilómetros. Un camino con menos conexiones puede sumar más kilómetros
+que otro con más conexiones, así que en este punto importa la suma de los pesos.
+
+    Para elegir la siguiente ciudad recorremos el vector<string> de vértices y buscamos,
+entre los que no visitamos, el que tiene la menor distancia acumulada. Preferimos hacerlo
+así porque, con el unordered_set<string> de visitados y el unordered_map<string, int> de
+distancias, teníamos a mano cuáles faltaban procesar y qué distancia llevábamos calculada
+para cada uno. Nos resultó más fácil de implementar y seguir paso a paso que usar una cola
+de prioridad. El costo es que tenemos que recorrer el vector de nuevo en cada iteración.
+
+    Una vez elegida la ciudad, revisamos sus vecinas y actualizamos sus distancias si
+encontramos un camino más corto que pase por ella. El peso de cada conexión se obtiene
+como un int mediante get_edge_data(u, v).value(). Como el ejercicio pide las distancias
+mínimas, no guardamos una lista de padres. Esa lista serviría para reconstruir el camino.
+
+    Cada ejecución calcula las distancias desde una ciudad de origen y las devuelve en
+un vector<int>. Por eso ejecutamos Dijkstra una vez por ciudad y guardamos cada resultado
+como una fila de la matriz vector<vector<int>>. Tanto las filas como las columnas
+siguen el orden de get_vertices(). Si una ciudad es inalcanzable desde el origen, su
+distancia conserva el valor INFINITO, una constante de tipo int.
+
+==================================================
+3. Conteo de triángulos
+==================================================
+
+    Para contar los triángulos, partimos de una ciudad u del vector<string> que devuelve
+get_vertices(), recorremos sus vecinas v y, desde cada v, recorremos sus vecinas
+w. En ambos casos, get_neighbors() devuelve un vector<string>. Si las tres ciudades
+son distintas y existe una conexión entre w y u, entonces encontramos un triángulo e
+incrementamos el contador, que es de tipo int. En este caso solo importa que existan
+las tres conexiones.
+
+    Como el grafo es no dirigido, cada triángulo aparece seis veces en el recorrido.
+Podemos empezar desde cualquiera de sus tres vértices y, para cada uno, recorrerlo en dos
+sentidos. Por eso dividimos el contador por seis y devolvemos el resultado como un int.
+
+    También consideramos armar una matriz de adyacencia A a partir de los vecinos de
+cada ciudad. Podríamos representarla con un vector<vector<int>>, con un 1 si hay conexión
+entre dos ciudades distintas y un 0 en los demás casos. La diagonal de A^3 cuenta
+los recorridos de tres pasos que terminan en el mismo vértice en el que empezaron. Al
+sumar la diagonal, cada triángulo también se cuenta seis veces, por lo que el total
+se calcula como traza(A^3) / 6. Elegimos recorrer los vecinos directamente porque el
+grafo ya nos permitía consultarlos y podíamos comprobar si se cerraba el triángulo sin
+construir una matriz adicional.
+
+==================================================
+4. Diámetro
+==================================================
+
+    Recorremos la matriz de distancias del ejercicio 2, un vector<vector<int>>, y buscamos la
+mayor distancia mínima entre dos ciudades. Si dist[i][j] supera el mejor valor encontrado,
+guardamos la distancia y los nombres de las dos ciudades en un objeto Diametro.
+
+    El índice j arranca en i + 1. Como el grafo es no dirigido, d(u, v) = d(v, u), así que
+alcanza con mirar cada par una vez. Esto también deja afuera la distancia de una ciudad
+a sí misma. Usamos una comparación estricta (>) para conservar el primer par encontrado
+si hay un empate.
+
+    Salteamos los pares cuya distancia es INFINITO. Si los incluyéramos, cualquier par sin
+camino haría que el máximo fuera infinito. Al considerar solo distancias finitas, para
+este grafo el resultado equivale a calcular el diámetro dentro de cada componente y
+quedarnos con el mayor. La matriz ya tiene todas las distancias mínimas que necesitamos
+para hacerlo.
+
+==================================================
+5. Random walks
+==================================================
+
+En cada recorrido elegimos una ciudad de partida al azar y hacemos hasta largo pasos.
+En cada paso elegimos un vecino, nos movemos a esa ciudad y sumamos una visita.
+
+Decisiones que comparten las dos variantes
+
+-   Usamos mt19937 gen(42). Con la semilla fija, podemos reproducir el ranking al ejecutar
+  el programa con los mismos datos y parámetros en el mismo entorno.
+-   Contamos como visita tanto la ciudad de partida como cada ciudad a la que llegamos.
+  Por eso un recorrido suma hasta largo + 1 visitas.
+-   Inicializamos en cero el contador de cada una de las 279 ciudades. Así aparecen en el
+  resultado aunque no hayan recibido visitas. El tipo Visitas es un
+  unordered_map<string, int>.
+-   Si la ciudad actual no tiene vecinos, terminamos el recorrido con break. Así evitamos
+  hacer un sorteo sobre un rango vacío.
+-   Precalculamos los vecinos en un unordered_map<string, vector<string>>. get_neighbors()
+  devuelve una copia del vector y, si lo llamáramos en cada paso, podríamos hacer
+  hasta 1.000.000 de llamadas por variante con la configuración usada. Al guardar los
+  vecinos, lo llamamos una sola vez por ciudad. En la variante por distancia también
+  guardamos los pesos en un unordered_map<string, vector<double>> y la suma de pesos
+  de cada ciudad en un unordered_map<string, double>.
+
+Elección uniforme
+
+    En randomWalks usamos uniform_int_distribution<int> para sortear un índice entre 0 y
+la cantidad de vecinos menos uno. Cada vecino tiene la misma probabilidad.
+
+Elección por distancia
+
+    En randomWalksPorDistancia asignamos a cada ruta un peso de 1.0 / km, de modo que las
+rutas más cortas tengan más probabilidad de salir. Usamos el método de la ruleta.
+
+1. Consultamos la suma de los pesos de las rutas de la ciudad actual.
+2. Sorteamos un número r entre 0 y esa suma con uniform_real_distribution<double>.
+3. Acumulamos los pesos en el orden de los vecinos. Elegimos el primero para el que el
+   acumulado supera a r.
+
+    Cada vecino ocupa un tramo proporcional a su peso. Si un vecino tiene el doble de
+peso que otro, tiene el doble de probabilidad de salir. Inicializamos elegido con
+opciones.size() - 1 para que quede seleccionado el último vecino si, por redondeo,
+ningún acumulado supera a r.
+
+Resultados
+
+-   Uniforme. En una componente conexa de un grafo no dirigido, la proporción de visitas
+  a largo plazo es proporcional al grado. Esto ayuda a explicar por qué el ranking de
+  visitas se parece al ranking por grado.
+-   Por distancia. Viedma y Carmen de Patagones lideran el ranking. La ruta entre las
+  dos tiene 2 km y recibe un peso de 0,5, mientras que las demás rutas de esas ciudades
+  tienen pesos cercanos a 0,003. Una vez que el recorrido llega a una de ellas, es muy
+  probable que cruce a la otra y vuelva a cruzar. En esta variante, el equivalente al
+  grado es la suma de los pesos 1 / km de las rutas de la ciudad.
+
+    Para mostrar el top 10 por grado reutilizamos imprimirTop, ya que guardamos los grados
+con el mismo tipo que Visitas. Pasamos la función comparadora mayorValor a sort.
+Ordenamos de mayor a menor y desempatamos por nombre, así el resultado es independiente
+del orden de iteración del unordered_map.
+
+==================================================
+6. Closeness centrality
+==================================================
+
+    Elegimos closeness porque la consigna la sugiere y podemos calcularla a partir de
+la matriz dist del ejercicio 2. Para cada ciudad sumamos las distancias mínimas a las
+demás ciudades alcanzables y calculamos alcanzables / suma. Es la inversa del promedio
+de esas distancias. Cuanto menor es el promedio, más arriba queda la ciudad en el ranking.
+
+    Armamos el ranking solo para la componente más grande. En una componente aislada de dos
+o tres ciudades cercanas, el promedio puede ser muy bajo porque se calcula sobre un grupo
+chico. Eso daría valores de closeness muy altos que se estarían comparando con promedios
+sobre grupos de ciudades distintos. Limitar el ranking a la componente más grande hace
+que todas las ciudades evaluadas tengan la misma cantidad de destinos alcanzables.
+
+    Para ordenar guardamos cada ciudad y su puntaje en un vector<pair<string, double>>.
+Al mostrar el ranking, imprimimos 1 / closeness, que es el promedio de distancia en
+kilómetros y se lee más fácilmente. Para acumular las distancias usamos long long, por
+si en otro grafo la suma supera el máximo de un int.
+
+    Recibimos dist y visitas por referencia constante, con los tipos vector<vector<int>> y
+Visitas, para aprovechar los resultados ya calculados. En la ejecución medida, calcular
+las distancias entre todas las ciudades con Dijkstra llevó unos 4 segundos. Repetirlo
+sumaría tiempo, sobre todo bajo Valgrind.
+
+    Por último, contamos cuántas ciudades aparecen tanto en el top 10 de closeness como en
+el top 10 de random walks, independientemente de la posición que ocupen en cada ranking.
+Esto permite responder si coinciden las ciudades más centrales según ambos métodos.
+
+==================================================
+Resultados de la ejecución
+==================================================
+
+g++ -g -std=c++17 -Wall -Wconversion -Wno-sign-conversion -Werror -o tp4 tp4.cpp
+valgrind -s --error-exitcode=1 --leak-check=full --show-leak-kinds=all --track-origins=yes ./tp4
+==722== Memcheck, a memory error detector
+==722== Copyright (C) 2002-2024, and GNU GPL'd, by Julian Seward et al.
+==722== Using Valgrind-3.26.0 and LibVEX; rerun with -h for copyright info
+==722== Command: ./tp4
+==722== 
+Ciudades cargadas: 279
+
+=== Ejercicio 1 ===
+Componentes conexas: 4
+Tamaño de la más grande: 272
+Ciudades fuera de la más grande:
+  - Río Grande (Tierra del Fuego)
+  - Tolhuin (Tierra del Fuego)
+  - Ushuaia (Tierra del Fuego)
+  - Puerto Argentino (Tierra del Fuego)
+  - Puerto Darwin (Tierra del Fuego)
+  - Bahía Zorro (Tierra del Fuego)
+  - Martín García (Buenos Aires)
+
+=== Ejercicio 2 ===
+Buenos Aires - La Quiaca: 1943 km
+Buenos Aires - Ushuaia: no hay camino
+
+=== Ejercicio 3 ===
+Triángulos: 2281
+
+=== Ejercicio 4 ===
+Diámetro: 4131 km, entre La Quiaca y Veintiocho de Noviembre
+
+=== Ejercicio 5 ===
+Top 10 random walk uniforme:
+  1. Alta Gracia: 5581
+  2. Aguilares: 5434
+  3. General San Martín (Chaco): 5079
+  4. Cutral Có: 4912
+  5. Mina Clavero: 4854
+  6. Concepción: 4846
+  7. Villa General Belgrano: 4775
+  8. Palpalá: 4646
+  9. La Paz (Entre Ríos): 4628
+  10. Gobernador Gregores: 4615
+Top 10 random walk por distancia:
+  1. Viedma: 17855
+  2. Carmen de Patagones: 17692
+  3. Cipolletti: 8794
+  4. Neuquén: 8783
+  5. Concepción: 8163
+  6. Aguilares: 7807
+  7. Palpalá: 7787
+  8. Villa Carlos Paz: 7526
+  9. Cosquín: 7514
+  10. San Salvador de Jujuy: 7342
+Top 10 por grado:
+  1. Aguilares: 15
+  2. Alta Gracia: 15
+  3. Concepción: 13
+  4. Cutral Có: 13
+  5. General San Martín (Chaco): 13
+  6. Libertador General San Martín: 13
+  7. Mina Clavero: 13
+  8. Palpalá: 13
+  9. Purmamarca: 13
+  10. San Pedro de Jujuy: 13
+
+=== Ejercicio 6 ===
+Closeness centrality, top 10 (componente más grande):
+  1. Venado Tuerto: promedio 877.269 km
+  2. Laboulaye: promedio 881.255 km
+  3. Marcos Juárez: promedio 882.402 km
+  4. Cañada de Gómez: promedio 883.022 km
+  5. Firmat: promedio 883.465 km
+  6. Rufino: promedio 885.24 km
+  7. Casilda: promedio 885.38 km
+  8. Bell Ville: promedio 885.469 km
+  9. Río Tercero: promedio 887.83 km
+  10. Villa María: promedio 888.365 km
+Coinciden con el top 10 de random walks: 0 de 10
+==722== 
+==722== HEAP SUMMARY:
+==722==     in use at exit: 0 bytes in 0 blocks
+==722==   total heap usage: 435,899 allocs, 435,899 frees, 43,076,933 bytes allocated
+==722== 
+==722== All heap blocks were freed -- no leaks are possible
+==722== 
+==722== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
+rm tp4
+
